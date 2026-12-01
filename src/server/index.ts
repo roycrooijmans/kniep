@@ -1,0 +1,60 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import Fastify from "fastify";
+import fastifyCookie from "@fastify/cookie";
+import fastifySession from "@fastify/session";
+import fastifyStatic from "@fastify/static";
+import { runMigrations } from "./db/migrate.js";
+import { authRoutes } from "./routes/auth.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const clientDist = join(__dirname, "..", "client");
+
+function requireSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "SESSION_SECRET env var must be set to a random string of at least 32 characters"
+    );
+  }
+  return secret;
+}
+
+async function main(): Promise<void> {
+  const sessionSecret = requireSessionSecret();
+  runMigrations();
+
+  const app = Fastify({ logger: true });
+
+  await app.register(fastifyCookie);
+  await app.register(fastifySession, {
+    secret: sessionSecret,
+    cookie: {
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      maxAge: 1000 * 60 * 60 * 24 * 30,
+    },
+  });
+
+  app.get("/api/health", async () => ({ ok: true }));
+  await app.register(authRoutes);
+
+  // Serve the built frontend in production; in dev, Vite serves it separately.
+  if (process.env.NODE_ENV === "production") {
+    await app.register(fastifyStatic, { root: clientDist });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith("/api/")) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      return reply.sendFile("index.html");
+    });
+  }
+
+  const port = Number(process.env.PORT ?? 8099);
+  await app.listen({ port, host: "0.0.0.0" });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

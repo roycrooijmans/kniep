@@ -1,0 +1,14 @@
+name: Budget
+version: "0.1.0"
+slug: budget
+description: Persoonlijk huishoudbudget — prutswerk.
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:wallet
+options: {}
+schema: {}
