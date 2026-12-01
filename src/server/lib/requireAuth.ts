@@ -5,3 +5,8 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply): Pro
     reply.code(401).send({ error: "not_authenticated" });
   }
 }
+
+// Only call this after the requireAuth preHandler has run.
+export function getHouseholdId(req: FastifyRequest): number {
+  return req.session.get("householdId") as number;
+}
