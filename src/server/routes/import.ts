@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, runInTransaction } from "../db/index.js";
 import { requireAuth, getHouseholdId } from "../lib/requireAuth.js";
 import { parseIngCsv } from "../lib/ingImport.js";
+import { matchRule } from "../lib/categoryRules.js";
 
 const previewSchema = z.object({
   accountId: z.number().int(),
@@ -17,6 +18,7 @@ const confirmSchema = z.object({
       description: z.string().max(500),
       amountCents: z.number().int().positive(),
       type: z.enum(["income", "expense"]),
+      categoryId: z.number().int().nullable().default(null),
     })
   ),
 });
@@ -91,15 +93,21 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       )
       .all(body.accountId, minDate, maxDate) as unknown as ExistingTxRow[];
 
+    const rules = db
+      .prepare("SELECT id, match_pattern, category_id FROM category_rules WHERE household_id = ?")
+      .all(householdId) as unknown as { id: number; match_pattern: string; category_id: number }[];
+
     const rows = parsed.map((r) => {
       const signedAmountCents = r.type === "income" ? r.amountCents : -r.amountCents;
       const duplicateStatus = findDuplicateStatus(existing, r.date, signedAmountCents, r.description);
+      const suggestedCategoryId = r.type === "expense" ? matchRule(rules, r.description)?.category_id ?? null : null;
       return {
         date: r.date,
         description: r.description,
         amountCents: r.amountCents,
         type: r.type,
         duplicateStatus,
+        suggestedCategoryId,
       };
     });
 
@@ -121,6 +129,17 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: "no_rows" });
     }
 
+    const ownCategoryIds = new Set(
+      (db.prepare("SELECT id FROM categories WHERE household_id = ?").all(householdId) as {
+        id: number;
+      }[]).map((c) => c.id)
+    );
+    for (const row of body.rows) {
+      if (row.categoryId !== null && !ownCategoryIds.has(row.categoryId)) {
+        return reply.code(400).send({ error: "category_not_found" });
+      }
+    }
+
     const batchId = runInTransaction(() => {
       const batchResult = db
         .prepare("INSERT INTO import_batches (account_id, row_count) VALUES (?, ?)")
@@ -129,8 +148,8 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
 
       const insert = db.prepare(
         `INSERT INTO transactions
-          (household_id, account_id, date, amount_cents, type, description, source, import_batch_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'import', ?)`
+          (household_id, account_id, date, amount_cents, type, category_id, description, source, import_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'import', ?)`
       );
       for (const row of body.rows) {
         const signedAmountCents = row.type === "income" ? row.amountCents : -row.amountCents;
@@ -140,6 +159,7 @@ export async function importRoutes(app: FastifyInstance): Promise<void> {
           row.date,
           signedAmountCents,
           row.type,
+          row.categoryId,
           row.description,
           insertedBatchId
         );

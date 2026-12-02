@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { getDb } from "../db/index.js";
+import { getDb, runInTransaction } from "../db/index.js";
 import { requireAuth, getHouseholdId } from "../lib/requireAuth.js";
 import { parseEuroToCents } from "../lib/money.js";
 
@@ -12,7 +12,31 @@ const transactionSchema = z.object({
   type: z.enum(["income", "expense", "transfer"]),
   direction: z.enum(["in", "out"]).optional(),
   description: z.string().max(500).optional().default(""),
+  rememberPattern: z.string().trim().max(200).optional(),
 });
+
+function rememberRuleIfRequested(
+  db: ReturnType<typeof getDb>,
+  householdId: number,
+  categoryId: number | null,
+  rememberPattern: string | undefined
+): void {
+  if (!categoryId || !rememberPattern) return;
+
+  const existing = db
+    .prepare(
+      "SELECT id FROM category_rules WHERE household_id = ? AND match_pattern = ? COLLATE NOCASE"
+    )
+    .get(householdId, rememberPattern) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare("UPDATE category_rules SET category_id = ? WHERE id = ?").run(categoryId, existing.id);
+  } else {
+    db.prepare(
+      "INSERT INTO category_rules (household_id, match_pattern, category_id) VALUES (?, ?, ?)"
+    ).run(householdId, rememberPattern, categoryId);
+  }
+}
 
 function signedCents(amountCents: number, type: string, direction?: string): number {
   if (type === "income") return amountCents;
@@ -77,21 +101,25 @@ export async function transactionsRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: "account_not_found" });
     }
 
-    const result = db
-      .prepare(
-        `INSERT INTO transactions
-          (household_id, account_id, date, amount_cents, type, category_id, description, source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'manual')`
-      )
-      .run(
-        householdId,
-        body.accountId,
-        body.date,
-        signedCents(amountCents, body.type, body.direction),
-        body.type,
-        body.categoryId,
-        body.description
-      );
+    const result = runInTransaction(() => {
+      const inserted = db
+        .prepare(
+          `INSERT INTO transactions
+            (household_id, account_id, date, amount_cents, type, category_id, description, source)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'manual')`
+        )
+        .run(
+          householdId,
+          body.accountId,
+          body.date,
+          signedCents(amountCents, body.type, body.direction),
+          body.type,
+          body.categoryId,
+          body.description
+        );
+      rememberRuleIfRequested(db, householdId, body.categoryId, body.rememberPattern);
+      return inserted;
+    });
 
     return reply.send({ id: result.lastInsertRowid });
   });
@@ -119,22 +147,28 @@ export async function transactionsRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: "account_not_found" });
     }
 
-    const result = db
-      .prepare(
-        `UPDATE transactions
-         SET account_id = ?, date = ?, amount_cents = ?, type = ?, category_id = ?, description = ?
-         WHERE id = ? AND household_id = ?`
-      )
-      .run(
-        body.accountId,
-        body.date,
-        signedCents(amountCents, body.type, body.direction),
-        body.type,
-        body.categoryId,
-        body.description,
-        id,
-        householdId
-      );
+    const result = runInTransaction(() => {
+      const updated = db
+        .prepare(
+          `UPDATE transactions
+           SET account_id = ?, date = ?, amount_cents = ?, type = ?, category_id = ?, description = ?
+           WHERE id = ? AND household_id = ?`
+        )
+        .run(
+          body.accountId,
+          body.date,
+          signedCents(amountCents, body.type, body.direction),
+          body.type,
+          body.categoryId,
+          body.description,
+          id,
+          householdId
+        );
+      if (updated.changes > 0) {
+        rememberRuleIfRequested(db, householdId, body.categoryId, body.rememberPattern);
+      }
+      return updated;
+    });
 
     if (result.changes === 0) {
       return reply.code(404).send({ error: "not_found" });

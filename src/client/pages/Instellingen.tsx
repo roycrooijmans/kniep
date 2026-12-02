@@ -10,16 +10,43 @@ interface Account {
   balance_cents: number;
 }
 
+interface Category {
+  id: number;
+  name: string;
+}
+
+interface Rule {
+  id: number;
+  match_pattern: string;
+  category_id: number;
+  category_name: string;
+}
+
 export default function Instellingen() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [rules, setRules] = useState<Rule[] | null>(null);
+  const [showRuleForm, setShowRuleForm] = useState(false);
+  const [editingRule, setEditingRule] = useState<Rule | null>(null);
+  const [ruleError, setRuleError] = useState<string | null>(null);
+  const [applyResult, setApplyResult] = useState<string | null>(null);
+
   function load() {
     apiFetch<Account[]>("/api/accounts").then(setAccounts);
   }
 
-  useEffect(load, []);
+  function loadRules() {
+    apiFetch<Rule[]>("/api/rules").then(setRules);
+  }
+
+  useEffect(() => {
+    load();
+    loadRules();
+    apiFetch<Category[]>("/api/categories").then(setCategories);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -40,6 +67,61 @@ export default function Instellingen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Er ging iets mis");
     }
+  }
+
+  function openAddRule() {
+    setEditingRule(null);
+    setShowRuleForm(true);
+    setRuleError(null);
+  }
+
+  function openEditRule(rule: Rule) {
+    setEditingRule(rule);
+    setShowRuleForm(true);
+    setRuleError(null);
+  }
+
+  async function handleRuleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setRuleError(null);
+    const form = new FormData(e.currentTarget);
+    const payload = {
+      pattern: form.get("pattern"),
+      categoryId: Number(form.get("categoryId")),
+    };
+    try {
+      if (editingRule) {
+        await apiFetch(`/api/rules/${editingRule.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch("/api/rules", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+      setShowRuleForm(false);
+      setEditingRule(null);
+      loadRules();
+    } catch (err) {
+      setRuleError(err instanceof Error ? err.message : "Er ging iets mis");
+    }
+  }
+
+  async function handleDeleteRule(id: number) {
+    await apiFetch(`/api/rules/${id}`, { method: "DELETE" });
+    loadRules();
+  }
+
+  async function handleApplyRules() {
+    setApplyResult(null);
+    const result = await apiFetch<{ updated: number }>("/api/rules/apply", { method: "POST" });
+    setApplyResult(
+      result.updated === 0
+        ? "Geen transacties aangepast."
+        : `${result.updated} ${result.updated === 1 ? "transactie" : "transacties"} gecategoriseerd.`
+    );
   }
 
   return (
@@ -109,9 +191,105 @@ export default function Instellingen() {
         </ul>
       </section>
 
-      <p className="text-slate-500">
-        Categorieën, categoriseringsregels en gebruikers beheer je hier binnenkort.
-      </p>
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium">Categoriseringsregels</h2>
+          <button
+            className="rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white"
+            onClick={openAddRule}
+          >
+            Regel toevoegen
+          </button>
+        </div>
+        <p className="text-sm text-slate-500">
+          Een regel koppelt tekst in de omschrijving aan een categorie, bijvoorbeeld
+          "Albert Heijn" → Boodschappen.
+        </p>
+
+        {showRuleForm && (
+          <form
+            onSubmit={handleRuleSubmit}
+            className="space-y-2 rounded-lg border border-slate-200 bg-white p-3"
+          >
+            <input
+              name="pattern"
+              placeholder="Tekst in omschrijving (bijv. Albert Heijn)"
+              required
+              defaultValue={editingRule?.match_pattern ?? ""}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <select
+              name="categoryId"
+              required
+              defaultValue={editingRule?.category_id ?? ""}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            >
+              <option value="" disabled>
+                Kies een categorie
+              </option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            {ruleError && <p className="text-sm text-red-600">{ruleError}</p>}
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 rounded-full bg-emerald-600 px-4 py-2 text-white">
+                Opslaan
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-slate-300 px-4 py-2"
+                onClick={() => {
+                  setShowRuleForm(false);
+                  setEditingRule(null);
+                }}
+              >
+                Annuleren
+              </button>
+            </div>
+          </form>
+        )}
+
+        {rules === null && <p className="text-slate-500">Laden...</p>}
+        {rules?.length === 0 && <p className="text-slate-500">Nog geen regels.</p>}
+        <ul className="space-y-1">
+          {rules?.map((r) => (
+            <li
+              key={r.id}
+              className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2"
+            >
+              <div className="text-sm">
+                <span className="font-medium">{r.match_pattern}</span>
+                <span className="text-slate-500"> → {r.category_name}</span>
+              </div>
+              <div className="flex gap-3">
+                <button className="text-xs text-slate-500" onClick={() => openEditRule(r)}>
+                  Bewerken
+                </button>
+                <button className="text-xs text-red-600" onClick={() => handleDeleteRule(r.id)}>
+                  Verwijderen
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {rules && rules.length > 0 && (
+          <div className="space-y-1">
+            <button
+              className="w-full rounded-full border border-emerald-600 px-4 py-2 text-sm font-medium text-emerald-700"
+              onClick={handleApplyRules}
+            >
+              Regels toepassen op bestaande transacties
+            </button>
+            {applyResult && <p className="text-sm text-slate-500">{applyResult}</p>}
+          </div>
+        )}
+      </section>
+
+      <p className="text-slate-500">Gebruikers beheer je hier binnenkort.</p>
 
       <section className="space-y-1 border-t border-slate-200 pt-4 text-sm text-slate-400">
         <p>kniep. — Grip op de knip.</p>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api.js";
 import { formatCents } from "../lib/money.js";
+import { suggestRulePattern } from "../lib/categoryRules.js";
 
 interface Account {
   id: number;
@@ -34,6 +35,7 @@ interface ImportRow {
   amountCents: number;
   type: "income" | "expense";
   duplicateStatus: "none" | "likely" | "possible";
+  suggestedCategoryId: number | null;
 }
 
 function duplicateLabel(status: ImportRow["duplicateStatus"]): string | null {
@@ -57,12 +59,16 @@ export default function Transacties() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formType, setFormType] = useState<"income" | "expense" | "transfer">("expense");
+  const [formCategoryId, setFormCategoryId] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [showImport, setShowImport] = useState(false);
   const [importAccountId, setImportAccountId] = useState<number | null>(null);
   const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
   const [importIncluded, setImportIncluded] = useState<boolean[]>([]);
+  const [importCategoryIds, setImportCategoryIds] = useState<(number | null)[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [importDone, setImportDone] = useState<number | null>(null);
 
@@ -79,6 +85,9 @@ export default function Transacties() {
   function openAddForm() {
     setEditing(null);
     setFormType("expense");
+    setFormCategoryId("");
+    setFormDescription("");
+    setRemember(false);
     setShowForm(true);
     setError(null);
   }
@@ -86,6 +95,9 @@ export default function Transacties() {
   function openEditForm(t: Transaction) {
     setEditing(t);
     setFormType(t.type);
+    setFormCategoryId(t.category_id?.toString() ?? "");
+    setFormDescription(t.description ?? "");
+    setRemember(false);
     setShowForm(true);
     setError(null);
   }
@@ -95,6 +107,7 @@ export default function Transacties() {
     setError(null);
     const form = new FormData(e.currentTarget);
     const categoryIdRaw = form.get("categoryId");
+    const rememberPatternRaw = form.get("rememberPattern");
     const payload = {
       accountId: Number(form.get("accountId")),
       categoryId: categoryIdRaw ? Number(categoryIdRaw) : null,
@@ -103,6 +116,7 @@ export default function Transacties() {
       type: form.get("type"),
       direction: form.get("direction") || undefined,
       description: form.get("description") || "",
+      rememberPattern: remember && rememberPatternRaw ? String(rememberPatternRaw) : undefined,
     };
 
     try {
@@ -135,6 +149,7 @@ export default function Transacties() {
     setImportAccountId(accounts[0]?.id ?? null);
     setImportRows(null);
     setImportIncluded([]);
+    setImportCategoryIds([]);
     setImportError(null);
     setImportDone(null);
   }
@@ -143,6 +158,7 @@ export default function Transacties() {
     setShowImport(false);
     setImportRows(null);
     setImportIncluded([]);
+    setImportCategoryIds([]);
     setImportError(null);
   }
 
@@ -161,6 +177,7 @@ export default function Transacties() {
       });
       setImportRows(rows);
       setImportIncluded(rows.map((r) => r.duplicateStatus !== "likely"));
+      setImportCategoryIds(rows.map((r) => r.suggestedCategoryId));
     } catch (err) {
       setImportRows(null);
       setImportError(importErrorMessage(err instanceof Error ? err.message : ""));
@@ -169,23 +186,27 @@ export default function Transacties() {
 
   async function handleConfirmImport() {
     if (!importRows || importAccountId === null) return;
-    const rows = importRows.filter((_, i) => importIncluded[i]);
+    const rows = importRows
+      .map((r, i) => ({ row: r, categoryId: importCategoryIds[i] ?? null, included: importIncluded[i] }))
+      .filter((r) => r.included);
     if (rows.length === 0) return;
     try {
       const result = await apiFetch<{ imported: number }>("/api/import/ing/confirm", {
         method: "POST",
         body: JSON.stringify({
           accountId: importAccountId,
-          rows: rows.map((r) => ({
-            date: r.date,
-            description: r.description,
-            amountCents: r.amountCents,
-            type: r.type,
+          rows: rows.map(({ row, categoryId }) => ({
+            date: row.date,
+            description: row.description,
+            amountCents: row.amountCents,
+            type: row.type,
+            categoryId,
           })),
         }),
       });
       setImportRows(null);
       setImportIncluded([]);
+      setImportCategoryIds([]);
       setImportDone(result.imported);
       loadTransactions();
     } catch (err) {
@@ -279,7 +300,8 @@ export default function Transacties() {
           </select>
           <select
             name="categoryId"
-            defaultValue={editing?.category_id ?? ""}
+            value={formCategoryId}
+            onChange={(e) => setFormCategoryId(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2"
           >
             <option value="">Geen categorie</option>
@@ -292,9 +314,30 @@ export default function Transacties() {
           <input
             name="description"
             placeholder="Omschrijving (optioneel)"
-            defaultValue={editing?.description ?? ""}
+            value={formDescription}
+            onChange={(e) => setFormDescription(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2"
           />
+          {formCategoryId !== "" && formDescription.trim() !== "" && (
+            <div className="space-y-1 rounded-lg bg-slate-50 p-2">
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                Onthoud deze keuze voor vergelijkbare transacties
+              </label>
+              {remember && (
+                <input
+                  name="rememberPattern"
+                  key={formCategoryId}
+                  defaultValue={suggestRulePattern(formDescription)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              )}
+            </div>
+          )}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button type="submit" className="flex-1 rounded-full bg-emerald-600 px-4 py-2 text-white">
@@ -381,6 +424,26 @@ export default function Transacties() {
                           {r.date}
                           {label && <span className="text-amber-700"> · {label}</span>}
                         </div>
+                        {r.type === "expense" && (
+                          <select
+                            value={importCategoryIds[i] ?? ""}
+                            onChange={(e) =>
+                              setImportCategoryIds((prev) => {
+                                const next = [...prev];
+                                next[i] = e.target.value ? Number(e.target.value) : null;
+                                return next;
+                              })
+                            }
+                            className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                          >
+                            <option value="">Geen categorie</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                       <div
                         className={
