@@ -1,0 +1,78 @@
+import type { FastifyInstance } from "fastify";
+import { getDb } from "../db/index.js";
+import { requireAuth, getHouseholdId } from "../lib/requireAuth.js";
+import { getBudgetMonthLines } from "../lib/budgetMonth.js";
+
+interface SumRow {
+  total: number | null;
+}
+
+interface CountRow {
+  total: number;
+}
+
+export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook("preHandler", requireAuth);
+
+  app.get("/api/dashboard", async (req, reply) => {
+    const householdId = getHouseholdId(req);
+    const db = getDb();
+
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const monthStr = `${year}-${String(month).padStart(2, "0")}`;
+
+    const categories = getBudgetMonthLines(db, householdId, year, month);
+
+    const incomeRow = db
+      .prepare(
+        `SELECT SUM(amount_cents) AS total FROM transactions
+         WHERE household_id = ? AND type = 'income' AND strftime('%Y-%m', date) = ?`
+      )
+      .get(householdId, monthStr) as unknown as SumRow;
+
+    // Total spent must count every expense this month, including ones with
+    // no category yet -- summing the per-category breakdown instead would
+    // silently drop uncategorized spending from "Wat gaat eruit?" and
+    // overstate what's left to spend.
+    const spentRow = db
+      .prepare(
+        `SELECT -SUM(amount_cents) AS total FROM transactions
+         WHERE household_id = ? AND type = 'expense' AND strftime('%Y-%m', date) = ?`
+      )
+      .get(householdId, monthStr) as unknown as SumRow;
+
+    // Income doesn't need a budget category, so only expenses count here.
+    const uncategorizedRow = db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM transactions
+         WHERE household_id = ? AND category_id IS NULL AND type = 'expense'`
+      )
+      .get(householdId) as unknown as CountRow;
+
+    const incomeCents = incomeRow.total ?? 0;
+    const spentCents = spentRow.total ?? 0;
+    const allocatedCents = categories.reduce((sum, c) => sum + c.allocated_cents, 0);
+    const remainingCents = allocatedCents - spentCents;
+    const overBudget = categories.filter((c) => c.spent_cents > c.allocated_cents);
+
+    return reply.send({
+      year,
+      month,
+      incomeCents,
+      spentCents,
+      allocatedCents,
+      remainingCents,
+      categories: categories.map((c) => ({
+        categoryId: c.category_id,
+        categoryName: c.category_name,
+        allocatedCents: c.allocated_cents,
+        spentCents: c.spent_cents,
+        remainingCents: c.allocated_cents - c.spent_cents,
+      })),
+      overBudgetCategoryNames: overBudget.map((c) => c.category_name),
+      uncategorizedCount: uncategorizedRow.total,
+    });
+  });
+}
