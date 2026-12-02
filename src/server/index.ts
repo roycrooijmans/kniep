@@ -15,6 +15,7 @@ import { importRoutes } from "./routes/import.js";
 import { rulesRoutes } from "./routes/rules.js";
 import { plannedItemsRoutes } from "./routes/plannedItems.js";
 import { insightsRoutes } from "./routes/insights.js";
+import { backupRoutes } from "./routes/backup.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const clientDist = join(__dirname, "..", "client");
@@ -33,7 +34,9 @@ async function main(): Promise<void> {
   const sessionSecret = requireSessionSecret();
   runMigrations();
 
-  const app = Fastify({ logger: true, bodyLimit: 10 * 1024 * 1024 });
+  // 25MB covers a base64-encoded database-backup upload with headroom for
+  // this hobby app's data size, on top of the CSV-import payloads above.
+  const app = Fastify({ logger: true, bodyLimit: 25 * 1024 * 1024 });
 
   await app.register(fastifyCookie);
   await app.register(fastifySession, {
@@ -56,6 +59,7 @@ async function main(): Promise<void> {
   await app.register(rulesRoutes);
   await app.register(plannedItemsRoutes);
   await app.register(insightsRoutes);
+  await app.register(backupRoutes);
 
   // Serve the built frontend in production; in dev, Vite serves it separately.
   if (process.env.NODE_ENV === "production") {

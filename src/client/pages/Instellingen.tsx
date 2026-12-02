@@ -34,6 +34,9 @@ export default function Instellingen() {
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [applyResult, setApplyResult] = useState<string | null>(null);
 
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
   function load() {
     apiFetch<Account[]>("/api/accounts").then(setAccounts);
   }
@@ -112,6 +115,40 @@ export default function Instellingen() {
   async function handleDeleteRule(id: number) {
     await apiFetch(`/api/rules/${id}`, { method: "DELETE" });
     loadRules();
+  }
+
+  async function handleRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (
+      !window.confirm(
+        "Dit vervangt al je huidige gegevens door de inhoud van dit backupbestand. Doorgaan?"
+      )
+    ) {
+      return;
+    }
+
+    setRestoreError(null);
+    setRestoring(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const fileBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      await apiFetch("/api/backup/restore", {
+        method: "POST",
+        body: JSON.stringify({ fileBase64 }),
+      });
+      window.location.reload();
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : "Herstellen is mislukt");
+      setRestoring(false);
+    }
   }
 
   async function handleApplyRules() {
@@ -287,6 +324,40 @@ export default function Instellingen() {
             {applyResult && <p className="text-sm text-slate-500">{applyResult}</p>}
           </div>
         )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-medium">Backup en export</h2>
+        <p className="text-sm text-slate-500">
+          Een backup is een volledige kopie van al je gegevens, om terug te
+          zetten bij een nieuwe installatie. Een export is een leesbaar
+          bestand van je transacties, bijvoorbeeld voor een spreadsheet.
+        </p>
+        <div className="flex flex-col gap-2">
+          <a
+            href="/api/backup/download"
+            className="rounded-full border border-emerald-600 px-4 py-2 text-center text-sm font-medium text-emerald-700"
+          >
+            Backup downloaden
+          </a>
+          <a
+            href="/api/export/transactions.csv"
+            className="rounded-full border border-slate-300 px-4 py-2 text-center text-sm font-medium text-slate-700"
+          >
+            Transacties exporteren (CSV)
+          </a>
+          <label className="rounded-full border border-red-300 px-4 py-2 text-center text-sm font-medium text-red-700">
+            {restoring ? "Herstellen..." : "Backup herstellen"}
+            <input
+              type="file"
+              accept=".sqlite"
+              className="hidden"
+              disabled={restoring}
+              onChange={handleRestoreFile}
+            />
+          </label>
+          {restoreError && <p className="text-sm text-red-600">{restoreError}</p>}
+        </div>
       </section>
 
       <p className="text-slate-500">Gebruikers beheer je hier binnenkort.</p>
