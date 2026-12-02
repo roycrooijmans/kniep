@@ -13,7 +13,7 @@ en `BRANDING.md` voor de volledige requirements en huisstijl.
 - SQLite via Node's built-in `node:sqlite` (no native dependency), amounts stored as integer eurocenten
 - React + Vite + Tailwind, mobile-first, Nederlandse interface
 - Session-based auth (argon2 wachtwoord-hashing)
-- Docker-deployable, ook als Home Assistant add-on (zie `ha-addon/`)
+- Docker-deployable, ook als Home Assistant add-on (`config.yaml` in de repository-root)
 
 ## Development
 
@@ -59,28 +59,32 @@ docker run -p 8099:8099 -v $(pwd)/data:/data prutswerk/kniep
 
 ## Home Assistant add-on
 
-`ha-addon/` wraps the image above for Supervisor: its `Dockerfile` does
-`FROM ghcr.io/prutswerk/kniep:latest`, so it needs that image to exist,
-either locally (build the root `Dockerfile` with that exact tag first) or,
-for a real install, published to a registry -- there's no CI pipeline for
-that yet. `ha-addon/config.yaml` exposes port 8099 directly in addition to
-Ingress, so the app has its own URL outside the Home Assistant UI/login.
+`config.yaml` sits at the repository root (not in a subfolder) so this
+repo can be added directly as a Home Assistant add-on repository --
+Supervisor builds the image from the root `Dockerfile`, so there's no
+published image to depend on. It also exposes port 8099 directly in
+addition to Ingress, so the app has its own URL outside the Home Assistant
+UI/login.
+
+Install: in Home Assistant, **Instellingen → Add-ons → Add-on Store → ⋮
+(rechtsboven) → Repositories**, plak de URL van deze GitHub-repo, **Add**.
+Ververs de pagina; "kniep." verschijnt onderaan bij de lokale add-ons.
+Installeren en starten -- er is niets te configureren.
 
 Verified locally (no live Home Assistant instance, so not through
-Supervisor's own install flow): building both images in sequence, running
-the add-on image with the port/volume Supervisor would give it and no
-`SESSION_SECRET`, data and login surviving a container restart, and the
-production static file serving (manifest, icons, SPA fallback).
+Supervisor's own install flow): building the image from this exact
+Dockerfile/context, running it with the port/volume Supervisor would give
+it and no `SESSION_SECRET`, data and login surviving a container restart,
+and the production static file serving (manifest, icons, SPA fallback).
 
 ```bash
-docker build -t ghcr.io/prutswerk/kniep:latest .
-docker build -t kniep-addon:test ha-addon/
+docker build -t kniep-addon:test .
 docker run -p 8099:8099 -v kniep-data:/data kniep-addon:test
 ```
 
-Not yet verified: an actual Supervisor install (local add-on or custom
-repository), an aarch64 build (only the host architecture was built here),
-and publishing the image to a registry Supervisor can pull from.
+Not yet verified: an actual Supervisor install (via the Repositories URL,
+or as a local add-on folder) and an aarch64 build (only the host
+architecture was built here).
 
 ## Status
 

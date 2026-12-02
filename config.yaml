@@ -1,3 +1,7 @@
+# At the repository root (rather than in a subfolder) so this repo can be
+# added directly as a Home Assistant add-on repository -- Supervisor builds
+# the image from this folder's own Dockerfile, so there's no published
+# image to depend on.
 name: kniep.
 version: "0.1.0"
 slug: kniep
