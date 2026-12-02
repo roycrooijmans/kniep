@@ -112,6 +112,11 @@ export default function Instellingen() {
       <p className="text-slate-500">
         Categorieën, categoriseringsregels en gebruikers beheer je hier binnenkort.
       </p>
+
+      <section className="space-y-1 border-t border-slate-200 pt-4 text-sm text-slate-400">
+        <p>kniep. — Grip op de knip.</p>
+        <p>Een prutswerk.-project.</p>
+      </section>
     </div>
   );
 }

@@ -46,7 +46,11 @@ export default function Setup({ onDone }: Props) {
   if (!mode) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
-        <h1 className="text-2xl font-semibold">Budget</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">kniep.</h1>
+        <p className="text-center text-slate-500">
+          Grip op de knip. Verdeel je inkomen over potjes en weet wat je nog te
+          besteden hebt.
+        </p>
         <button
           className="w-full max-w-xs rounded-full bg-emerald-600 px-4 py-3 text-white"
           onClick={() => setMode("register")}

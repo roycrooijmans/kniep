@@ -3,7 +3,8 @@ export default function Inzicht() {
     <div className="p-4 space-y-4">
       <h1 className="text-xl font-semibold">Inzicht</h1>
       <p className="text-slate-500">
-        Hier zie je historisch inkomen, uitgaven en hoe je budgetten presteerden.
+        Terugkijken: zie je eerdere inkomen en uitgaven, en of je nog goed zit
+        of iets meer hebt uitgegeven dan gepland.
       </p>
     </div>
   );

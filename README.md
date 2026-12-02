@@ -1,6 +1,9 @@
-# Budget — prutswerk.
+# kniep.
 
-Persoonlijk huishoudbudget-tool. Zie `MASTERPROMPT.md` voor de volledige requirements.
+**Grip op de knip.**
+
+Persoonlijk huishoudbudget-tool, een project van prutswerk. Zie `MASTERPROMPT.md`
+en `BRANDING.md` voor de volledige requirements en huisstijl.
 
 **Keep it simple, but smart.**
 
@@ -46,13 +49,14 @@ SESSION_SECRET=... NODE_ENV=production npm start
 ## Docker
 
 ```bash
-docker build -t prutswerk/budget .
-docker run -p 8099:8099 -v $(pwd)/data:/data -e SESSION_SECRET=... prutswerk/budget
+docker build -t prutswerk/kniep .
+docker run -p 8099:8099 -v $(pwd)/data:/data -e SESSION_SECRET=... prutswerk/kniep
 ```
 
 ## Status
 
-Scaffold only: project structure, SQLite schema + migrations, session-based
-auth (eerste huishouden/gebruiker aanmaken), en de vier hoofdschermen als
+Project structure, SQLite schema + migraties, session-based auth (eerste
+huishouden/gebruiker aanmaken), rekeningen en handmatige transacties
+(toevoegen/bewerken/verwijderen) werken. Budget/Inzicht-schermen zijn nog
 placeholders. Zie de implementatie-volgorde in `MASTERPROMPT.md` §16 voor de
-vervolgstappen (transacties, budgetten, CSV-import, etc.).
+vervolgstappen (budgetten, CSV-import, etc.).

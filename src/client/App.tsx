@@ -27,6 +27,9 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col pb-16">
+      <header className="border-b border-slate-200 bg-white px-4 py-3">
+        <span className="font-semibold tracking-tight text-slate-900">kniep.</span>
+      </header>
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<Dashboard />} />

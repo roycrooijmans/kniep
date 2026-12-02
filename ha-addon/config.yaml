@@ -1,7 +1,7 @@
-name: Budget
+name: kniep.
 version: "0.1.0"
-slug: budget
-description: Persoonlijk huishoudbudget — prutswerk.
+slug: kniep
+description: "kniep. — Grip op de knip. Een prutswerk.-project."
 arch:
   - amd64
   - aarch64
