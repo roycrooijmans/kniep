@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { getDb, runInTransaction } from "../db/index.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { seedDefaultCategories } from "../db/seed.js";
+import { seedDefaultCategories, seedDefaultBudgetTemplate } from "../db/seed.js";
 
 const registerSchema = z.object({
   householdName: z.string().min(1),
@@ -48,6 +48,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         )
         .run(household.lastInsertRowid, body.email, passwordHash, body.name);
       seedDefaultCategories(db, household.lastInsertRowid);
+      seedDefaultBudgetTemplate(db, household.lastInsertRowid);
       return { householdId: household.lastInsertRowid, userId: user.lastInsertRowid };
     });
 

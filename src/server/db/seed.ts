@@ -22,3 +22,11 @@ export function seedDefaultCategories(db: DatabaseSync, householdId: number | bi
     stmt.run(householdId, name);
   }
 }
+
+// Each household has exactly one standard budget template ("the" monthly
+// budget); there is no multi-template UI, so this just creates the row.
+export function seedDefaultBudgetTemplate(db: DatabaseSync, householdId: number | bigint): void {
+  db.prepare("INSERT INTO budget_templates (household_id, name) VALUES (?, 'Standaard')").run(
+    householdId
+  );
+}
