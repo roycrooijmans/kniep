@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { getDb } from "../db/index.js";
 import { requireAuth, getHouseholdId } from "../lib/requireAuth.js";
 import { getBudgetMonthLines } from "../lib/budgetMonth.js";
+import { getUpcomingForMonth } from "../lib/plannedItems.js";
 
 interface SumRow {
   total: number | null;
@@ -66,7 +67,10 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
     const incomeCents = incomeRow.total ?? 0;
     const spentCents = spentRow.total ?? 0;
     const allocatedCents = categories.reduce((sum, c) => sum + c.allocated_cents, 0);
-    const remainingCents = allocatedCents - spentCents;
+    const upcoming = getUpcomingForMonth(db, householdId, year, month);
+    // Upcoming obligations reduce what's actually left to spend, even though
+    // they haven't posted as transactions yet -- see masterprompt §9.
+    const remainingCents = allocatedCents - spentCents - upcoming.totalCents;
     const overBudget = categories.filter((c) => c.spent_cents > c.allocated_cents);
 
     return reply.send({
@@ -75,13 +79,15 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       incomeCents,
       spentCents,
       allocatedCents,
+      upcomingCents: upcoming.totalCents,
       remainingCents,
       categories: categories.map((c) => ({
         categoryId: c.category_id,
         categoryName: c.category_name,
         allocatedCents: c.allocated_cents,
         spentCents: c.spent_cents,
-        remainingCents: c.allocated_cents - c.spent_cents,
+        upcomingCents: c.upcoming_cents,
+        remainingCents: c.allocated_cents - c.spent_cents - c.upcoming_cents,
       })),
       overBudgetCategoryNames: overBudget.map((c) => c.category_name),
       uncategorizedCount: uncategorizedRow.total,

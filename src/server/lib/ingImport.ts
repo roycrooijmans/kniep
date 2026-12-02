@@ -8,11 +8,10 @@ export interface ParsedIngRow {
   type: "income" | "expense";
 }
 
-// Standard ING NL export columns, comma-separated, quoted fields:
+// ING NL export columns, comma-separated, quoted fields (verified against a
+// real export):
 // "Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","Mutatiesoort","Mededelingen"
 // Datum is YYYYMMDD, Af Bij is "Af" (expense) or "Bij" (income).
-// This has not yet been verified against a real export -- revisit column
-// names/order and the file encoding once a real ING CSV is available.
 const REQUIRED_HEADERS = ["Datum", "Naam / Omschrijving", "Af Bij", "Bedrag (EUR)"];
 
 function toIsoDate(ingDate: string): string {

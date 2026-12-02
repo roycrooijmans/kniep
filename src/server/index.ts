@@ -13,6 +13,7 @@ import { budgetRoutes } from "./routes/budget.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { importRoutes } from "./routes/import.js";
 import { rulesRoutes } from "./routes/rules.js";
+import { plannedItemsRoutes } from "./routes/plannedItems.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const clientDist = join(__dirname, "..", "client");
@@ -52,6 +53,7 @@ async function main(): Promise<void> {
   await app.register(dashboardRoutes);
   await app.register(importRoutes);
   await app.register(rulesRoutes);
+  await app.register(plannedItemsRoutes);
 
   // Serve the built frontend in production; in dev, Vite serves it separately.
   if (process.env.NODE_ENV === "production") {

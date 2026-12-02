@@ -1,4 +1,5 @@
 import type { getDb } from "../db/index.js";
+import { getUpcomingForMonth } from "./plannedItems.js";
 
 interface TemplateRow {
   id: number;
@@ -46,6 +47,7 @@ export interface BudgetMonthLine {
   category_name: string;
   allocated_cents: number;
   spent_cents: number;
+  upcoming_cents: number;
 }
 
 export function getBudgetMonthLines(
@@ -58,7 +60,7 @@ export function getBudgetMonthLines(
   const budgetMonthId = getOrCreateBudgetMonth(db, householdId, year, month);
   const monthStr = `${year}-${String(month).padStart(2, "0")}`;
 
-  return db
+  const lines = db
     .prepare(
       `SELECT c.id AS category_id, c.name AS category_name,
               COALESCE(bml.allocated_cents, btl.amount_cents, 0) AS allocated_cents,
@@ -75,5 +77,11 @@ export function getBudgetMonthLines(
        WHERE c.household_id = ? AND c.archived = 0
        ORDER BY c.name`
     )
-    .all(householdId, monthStr, budgetMonthId, templateId, householdId) as unknown as BudgetMonthLine[];
+    .all(householdId, monthStr, budgetMonthId, templateId, householdId) as unknown as Omit<
+    BudgetMonthLine,
+    "upcoming_cents"
+  >[];
+
+  const upcoming = getUpcomingForMonth(db, householdId, year, month);
+  return lines.map((l) => ({ ...l, upcoming_cents: upcoming.byCategory.get(l.category_id) ?? 0 }));
 }

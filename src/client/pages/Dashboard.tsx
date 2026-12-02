@@ -8,6 +8,7 @@ interface DashboardCategory {
   categoryName: string;
   allocatedCents: number;
   spentCents: number;
+  upcomingCents: number;
   remainingCents: number;
 }
 
@@ -17,6 +18,7 @@ interface DashboardData {
   incomeCents: number;
   spentCents: number;
   allocatedCents: number;
+  upcomingCents: number;
   remainingCents: number;
   categories: DashboardCategory[];
   overBudgetCategoryNames: string[];
@@ -64,6 +66,11 @@ export default function Dashboard() {
         >
           {formatCents(data.remainingCents)}
         </div>
+        {data.upcomingCents > 0 && (
+          <div className="text-xs text-slate-500">
+            waarvan {formatCents(data.upcomingCents)} nog te betalen deze maand
+          </div>
+        )}
       </section>
 
       <section className="grid grid-cols-2 gap-3">
@@ -97,7 +104,7 @@ export default function Dashboard() {
         <h2 className="font-medium">Budget per potje</h2>
         <ul className="space-y-1">
           {data.categories
-            .filter((c) => c.allocatedCents > 0 || c.spentCents > 0)
+            .filter((c) => c.allocatedCents > 0 || c.spentCents > 0 || c.upcomingCents > 0)
             .map((c) => (
               <li
                 key={c.categoryId}
@@ -113,7 +120,9 @@ export default function Dashboard() {
                 </span>
               </li>
             ))}
-          {data.categories.every((c) => c.allocatedCents === 0 && c.spentCents === 0) && (
+          {data.categories.every(
+            (c) => c.allocatedCents === 0 && c.spentCents === 0 && c.upcomingCents === 0
+          ) && (
             <p className="text-sm text-slate-500">
               Nog geen budget ingesteld. Dat doe je bij Budget.
             </p>

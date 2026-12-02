@@ -13,6 +13,22 @@ interface MonthLine {
   category_name: string;
   allocated_cents: number;
   spent_cents: number;
+  upcoming_cents: number;
+}
+
+interface Category {
+  id: number;
+  name: string;
+}
+
+interface PlannedItem {
+  id: number;
+  description: string;
+  amount_cents: number;
+  category_id: number | null;
+  category_name: string | null;
+  recurrence: "monthly" | "once";
+  next_due_date: string;
 }
 
 function toEuroInput(cents: number): string {
@@ -24,6 +40,10 @@ function now(): { year: number; month: number } {
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
 }
 
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export default function Budget() {
   const { year, month } = now();
   const [template, setTemplate] = useState<TemplateLine[] | null>(null);
@@ -32,6 +52,12 @@ export default function Budget() {
   const [monthLines, setMonthLines] = useState<MonthLine[] | null>(null);
   const [editingCategory, setEditingCategory] = useState<number | null>(null);
   const [editValue, setEditValue] = useState("");
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [plannedItems, setPlannedItems] = useState<PlannedItem[] | null>(null);
+  const [showItemForm, setShowItemForm] = useState(false);
+  const [editingItem, setEditingItem] = useState<PlannedItem | null>(null);
+  const [itemError, setItemError] = useState<string | null>(null);
 
   function loadTemplate() {
     apiFetch<TemplateLine[]>("/api/budget/template").then((lines) => {
@@ -46,10 +72,73 @@ export default function Budget() {
     apiFetch<MonthLine[]>(`/api/budget/months/${year}/${month}`).then(setMonthLines);
   }
 
+  function loadPlannedItems() {
+    apiFetch<PlannedItem[]>("/api/planned-items").then(setPlannedItems);
+  }
+
   useEffect(() => {
     loadTemplate();
     loadMonth();
+    loadPlannedItems();
+    apiFetch<Category[]>("/api/categories").then(setCategories);
   }, []);
+
+  function openAddItem() {
+    setEditingItem(null);
+    setShowItemForm(true);
+    setItemError(null);
+  }
+
+  function openEditItem(item: PlannedItem) {
+    setEditingItem(item);
+    setShowItemForm(true);
+    setItemError(null);
+  }
+
+  async function handleItemSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setItemError(null);
+    const form = new FormData(e.currentTarget);
+    const categoryId = form.get("categoryId");
+    const payload = {
+      description: form.get("description"),
+      amount: form.get("amount"),
+      categoryId: categoryId ? Number(categoryId) : null,
+      recurrence: form.get("recurrence"),
+      nextDueDate: form.get("nextDueDate"),
+    };
+    try {
+      if (editingItem) {
+        await apiFetch(`/api/planned-items/${editingItem.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch("/api/planned-items", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+      setShowItemForm(false);
+      setEditingItem(null);
+      loadPlannedItems();
+      loadMonth();
+    } catch (err) {
+      setItemError(err instanceof Error ? err.message : "Er ging iets mis");
+    }
+  }
+
+  async function handleDeleteItem(id: number) {
+    await apiFetch(`/api/planned-items/${id}`, { method: "DELETE" });
+    loadPlannedItems();
+    loadMonth();
+  }
+
+  async function handleMarkPaid(id: number) {
+    await apiFetch(`/api/planned-items/${id}/mark-paid`, { method: "POST" });
+    loadPlannedItems();
+    loadMonth();
+  }
 
   async function saveTemplate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -99,7 +188,7 @@ export default function Budget() {
         {monthLines === null && <p className="text-slate-500">Laden...</p>}
         <ul className="space-y-1">
           {monthLines?.map((l) => {
-            const remaining = l.allocated_cents - l.spent_cents;
+            const remaining = l.allocated_cents - l.spent_cents - l.upcoming_cents;
             const isEditing = editingCategory === l.category_id;
             return (
               <li
@@ -115,6 +204,7 @@ export default function Budget() {
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <div>
                     {formatCents(l.spent_cents)} uitgegeven van {formatCents(l.allocated_cents)}
+                    {l.upcoming_cents > 0 && ` · ${formatCents(l.upcoming_cents)} nog te betalen`}
                   </div>
                   {isEditing ? (
                     <div className="flex items-center gap-1">
@@ -179,6 +269,122 @@ export default function Budget() {
             Standaardbudget opslaan
           </button>
         </form>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium">Geplande inkomsten en uitgaven</h2>
+          <button
+            className="rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white"
+            onClick={openAddItem}
+          >
+            Item toevoegen
+          </button>
+        </div>
+        <p className="text-sm text-slate-500">
+          Vaste lasten zoals huur, verzekeringen of abonnementen. Nog niet
+          betaalde items trekken we af van wat je nog kunt besteden.
+        </p>
+
+        {showItemForm && (
+          <form
+            onSubmit={handleItemSubmit}
+            className="space-y-2 rounded-lg border border-slate-200 bg-white p-3"
+          >
+            <input
+              name="description"
+              placeholder="Omschrijving (bijv. Hypotheek)"
+              required
+              defaultValue={editingItem?.description ?? ""}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <input
+              name="amount"
+              placeholder="Bedrag (bijv. 150,00)"
+              required
+              defaultValue={editingItem ? toEuroInput(editingItem.amount_cents) : ""}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <select
+              name="categoryId"
+              defaultValue={editingItem?.category_id ?? ""}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            >
+              <option value="">Geen categorie</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              name="recurrence"
+              defaultValue={editingItem?.recurrence ?? "monthly"}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            >
+              <option value="monthly">Elke maand</option>
+              <option value="once">Eenmalig</option>
+            </select>
+            <label className="block text-sm text-slate-600">
+              Volgende vervaldatum
+              <input
+                type="date"
+                name="nextDueDate"
+                required
+                defaultValue={editingItem?.next_due_date ?? todayIso()}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+              />
+            </label>
+            {itemError && <p className="text-sm text-red-600">{itemError}</p>}
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 rounded-full bg-emerald-600 px-4 py-2 text-white">
+                Opslaan
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-slate-300 px-4 py-2"
+                onClick={() => {
+                  setShowItemForm(false);
+                  setEditingItem(null);
+                }}
+              >
+                Annuleren
+              </button>
+            </div>
+          </form>
+        )}
+
+        {plannedItems === null && <p className="text-slate-500">Laden...</p>}
+        {plannedItems?.length === 0 && <p className="text-slate-500">Nog geen geplande items.</p>}
+        <ul className="space-y-1">
+          {plannedItems?.map((item) => (
+            <li
+              key={item.id}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-medium">{item.description}</span>
+                <span>{formatCents(item.amount_cents)}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {item.category_name ?? "Geen categorie"} ·{" "}
+                  {item.recurrence === "monthly" ? "elke maand" : "eenmalig"} · vervalt{" "}
+                  {item.next_due_date}
+                </span>
+                <div className="flex gap-3">
+                  <button className="text-emerald-600" onClick={() => handleMarkPaid(item.id)}>
+                    Markeer als betaald
+                  </button>
+                  <button onClick={() => openEditItem(item)}>Bewerken</button>
+                  <button className="text-red-600" onClick={() => handleDeleteItem(item.id)}>
+                    Verwijderen
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );
