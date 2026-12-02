@@ -10,5 +10,13 @@ boot: auto
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:wallet
+# Also expose the app directly, independent of the Home Assistant UI and its
+# login -- ordinary users shouldn't need a Home Assistant account (see
+# masterprompt section 12), and a direct URL is what "Add to Home Screen"
+# needs to bookmark something other than the Ingress-wrapped HA panel.
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: "kniep. web interface"
 options: {}
 schema: {}
