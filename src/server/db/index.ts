@@ -6,11 +6,15 @@ import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 let db: DatabaseSync | undefined;
 let dbPath: string | undefined;
 
-function resolveDbPath(): string {
+export function resolveDataDir(): string {
   const dataDir =
     process.env.DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "data");
   mkdirSync(dataDir, { recursive: true });
-  return join(dataDir, "budget.sqlite");
+  return dataDir;
+}
+
+function resolveDbPath(): string {
+  return join(resolveDataDir(), "budget.sqlite");
 }
 
 export function getDb(): DatabaseSync {

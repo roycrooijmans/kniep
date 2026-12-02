@@ -16,22 +16,13 @@ import { rulesRoutes } from "./routes/rules.js";
 import { plannedItemsRoutes } from "./routes/plannedItems.js";
 import { insightsRoutes } from "./routes/insights.js";
 import { backupRoutes } from "./routes/backup.js";
+import { getOrCreateSessionSecret } from "./lib/sessionSecret.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const clientDist = join(__dirname, "..", "client");
 
-function requireSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error(
-      "SESSION_SECRET env var must be set to a random string of at least 32 characters"
-    );
-  }
-  return secret;
-}
-
 async function main(): Promise<void> {
-  const sessionSecret = requireSessionSecret();
+  const sessionSecret = getOrCreateSessionSecret();
   runMigrations();
 
   // 25MB covers a base64-encoded database-backup upload with headroom for
@@ -42,7 +33,11 @@ async function main(): Promise<void> {
   await app.register(fastifySession, {
     secret: sessionSecret,
     cookie: {
-      secure: process.env.NODE_ENV === "production",
+      // This process always serves plain HTTP itself -- any HTTPS is
+      // terminated by a reverse proxy in front of it (Home Assistant
+      // Ingress, say). A `secure` cookie would never reach the browser
+      // over that internal plain-HTTP hop, breaking login outright.
+      secure: false,
       httpOnly: true,
       maxAge: 1000 * 60 * 60 * 24 * 30,
     },

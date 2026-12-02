@@ -11,6 +11,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
+COPY migrations ./migrations
 VOLUME ["/data"]
 ENV DATA_DIR=/data
 EXPOSE 8099
