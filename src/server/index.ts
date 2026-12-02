@@ -11,6 +11,7 @@ import { categoriesRoutes } from "./routes/categories.js";
 import { transactionsRoutes } from "./routes/transactions.js";
 import { budgetRoutes } from "./routes/budget.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
+import { importRoutes } from "./routes/import.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const clientDist = join(__dirname, "..", "client");
@@ -29,7 +30,7 @@ async function main(): Promise<void> {
   const sessionSecret = requireSessionSecret();
   runMigrations();
 
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: true, bodyLimit: 10 * 1024 * 1024 });
 
   await app.register(fastifyCookie);
   await app.register(fastifySession, {
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
   await app.register(transactionsRoutes);
   await app.register(budgetRoutes);
   await app.register(dashboardRoutes);
+  await app.register(importRoutes);
 
   // Serve the built frontend in production; in dev, Vite serves it separately.
   if (process.env.NODE_ENV === "production") {

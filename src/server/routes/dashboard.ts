@@ -11,6 +11,10 @@ interface CountRow {
   total: number;
 }
 
+interface LastImportRow {
+  imported_at: string | null;
+}
+
 export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
   app.addHook("preHandler", requireAuth);
 
@@ -51,6 +55,14 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       )
       .get(householdId) as unknown as CountRow;
 
+    const lastImportRow = db
+      .prepare(
+        `SELECT MAX(ib.imported_at) AS imported_at FROM import_batches ib
+         JOIN accounts a ON a.id = ib.account_id
+         WHERE a.household_id = ?`
+      )
+      .get(householdId) as unknown as LastImportRow;
+
     const incomeCents = incomeRow.total ?? 0;
     const spentCents = spentRow.total ?? 0;
     const allocatedCents = categories.reduce((sum, c) => sum + c.allocated_cents, 0);
@@ -73,6 +85,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
       })),
       overBudgetCategoryNames: overBudget.map((c) => c.category_name),
       uncategorizedCount: uncategorizedRow.total,
+      lastImportAt: lastImportRow.imported_at,
     });
   });
 }

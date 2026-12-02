@@ -28,6 +28,28 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+interface ImportRow {
+  date: string;
+  description: string;
+  amountCents: number;
+  type: "income" | "expense";
+  duplicateStatus: "none" | "likely" | "possible";
+}
+
+function duplicateLabel(status: ImportRow["duplicateStatus"]): string | null {
+  if (status === "likely") return "waarschijnlijk al geïmporteerd";
+  if (status === "possible") return "mogelijk duplicaat, controleer";
+  return null;
+}
+
+function importErrorMessage(code: string): string {
+  if (code === "unrecognized_format") {
+    return "Dit bestand lijkt geen ING-exportbestand te zijn (verwachte kolommen ontbreken).";
+  }
+  if (code === "empty_file") return "Dit bestand is leeg.";
+  return "Kon het bestand niet verwerken.";
+}
+
 export default function Transacties() {
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -36,6 +58,13 @@ export default function Transacties() {
   const [showForm, setShowForm] = useState(false);
   const [formType, setFormType] = useState<"income" | "expense" | "transfer">("expense");
   const [error, setError] = useState<string | null>(null);
+
+  const [showImport, setShowImport] = useState(false);
+  const [importAccountId, setImportAccountId] = useState<number | null>(null);
+  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importIncluded, setImportIncluded] = useState<boolean[]>([]);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDone, setImportDone] = useState<number | null>(null);
 
   function loadTransactions() {
     apiFetch<Transaction[]>("/api/transactions").then(setTransactions);
@@ -101,19 +130,91 @@ export default function Transacties() {
     loadTransactions();
   }
 
+  function openImport() {
+    setShowImport(true);
+    setImportAccountId(accounts[0]?.id ?? null);
+    setImportRows(null);
+    setImportIncluded([]);
+    setImportError(null);
+    setImportDone(null);
+  }
+
+  function closeImport() {
+    setShowImport(false);
+    setImportRows(null);
+    setImportIncluded([]);
+    setImportError(null);
+  }
+
+  async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || importAccountId === null) return;
+    setImportError(null);
+    setImportDone(null);
+
+    const csvText = await file.text();
+    try {
+      const { rows } = await apiFetch<{ rows: ImportRow[] }>("/api/import/ing/preview", {
+        method: "POST",
+        body: JSON.stringify({ accountId: importAccountId, csvText }),
+      });
+      setImportRows(rows);
+      setImportIncluded(rows.map((r) => r.duplicateStatus !== "likely"));
+    } catch (err) {
+      setImportRows(null);
+      setImportError(importErrorMessage(err instanceof Error ? err.message : ""));
+    }
+  }
+
+  async function handleConfirmImport() {
+    if (!importRows || importAccountId === null) return;
+    const rows = importRows.filter((_, i) => importIncluded[i]);
+    if (rows.length === 0) return;
+    try {
+      const result = await apiFetch<{ imported: number }>("/api/import/ing/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          accountId: importAccountId,
+          rows: rows.map((r) => ({
+            date: r.date,
+            description: r.description,
+            amountCents: r.amountCents,
+            type: r.type,
+          })),
+        }),
+      });
+      setImportRows(null);
+      setImportIncluded([]);
+      setImportDone(result.imported);
+      loadTransactions();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Importeren mislukt");
+    }
+  }
+
   const noAccounts = accounts.length === 0;
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Transacties</h1>
-        <button
-          className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          onClick={openAddForm}
-          disabled={noAccounts}
-        >
-          Transactie toevoegen
-        </button>
+        <div className="flex gap-2">
+          <button
+            className="rounded-full border border-emerald-600 px-4 py-2 text-sm font-medium text-emerald-700 disabled:opacity-50"
+            onClick={openImport}
+            disabled={noAccounts}
+          >
+            CSV importeren
+          </button>
+          <button
+            className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            onClick={openAddForm}
+            disabled={noAccounts}
+          >
+            Transactie toevoegen
+          </button>
+        </div>
       </div>
 
       {noAccounts && (
@@ -211,6 +312,97 @@ export default function Transacties() {
             </button>
           </div>
         </form>
+      )}
+
+      {showImport && (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-medium">CSV importeren (ING)</h2>
+            <button className="text-xs text-slate-500" onClick={closeImport}>
+              Sluiten
+            </button>
+          </div>
+
+          <select
+            value={importAccountId ?? ""}
+            onChange={(e) => setImportAccountId(Number(e.target.value))}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+          >
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+
+          <input type="file" accept=".csv" onChange={handleFileSelected} />
+
+          {importError && <p className="text-sm text-red-600">{importError}</p>}
+
+          {importDone !== null && (
+            <p className="text-sm text-emerald-700">{importDone} transacties geïmporteerd.</p>
+          )}
+
+          {importRows && importRows.length === 0 && (
+            <p className="text-sm text-slate-500">Geen transacties gevonden in dit bestand.</p>
+          )}
+
+          {importRows && importRows.length > 0 && (
+            <>
+              <p className="text-sm text-slate-500">
+                {importRows.length} transacties gevonden,{" "}
+                {importIncluded.filter(Boolean).length} geselecteerd om te importeren.
+              </p>
+              <ul className="max-h-80 space-y-1 overflow-y-auto">
+                {importRows.map((r, i) => {
+                  const label = duplicateLabel(r.duplicateStatus);
+                  return (
+                    <li
+                      key={i}
+                      className={
+                        "flex items-center gap-2 rounded-lg border px-3 py-2 " +
+                        (label ? "border-amber-200 bg-amber-50" : "border-slate-200")
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={importIncluded[i] ?? false}
+                        onChange={(e) =>
+                          setImportIncluded((prev) => {
+                            const next = [...prev];
+                            next[i] = e.target.checked;
+                            return next;
+                          })
+                        }
+                      />
+                      <div className="flex-1">
+                        <div className="text-sm">{r.description || "(geen omschrijving)"}</div>
+                        <div className="text-xs text-slate-500">
+                          {r.date}
+                          {label && <span className="text-amber-700"> · {label}</span>}
+                        </div>
+                      </div>
+                      <div
+                        className={
+                          r.type === "expense" ? "text-sm text-red-600" : "text-sm text-emerald-600"
+                        }
+                      >
+                        {formatCents(r.type === "expense" ? -r.amountCents : r.amountCents)}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                className="w-full rounded-full bg-emerald-600 px-4 py-2 text-white disabled:opacity-50"
+                onClick={handleConfirmImport}
+                disabled={importIncluded.every((v) => !v)}
+              >
+                Importeren
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {transactions === null && <p className="text-slate-500">Laden...</p>}

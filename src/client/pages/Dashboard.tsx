@@ -21,6 +21,7 @@ interface DashboardData {
   categories: DashboardCategory[];
   overBudgetCategoryNames: string[];
   uncategorizedCount: number;
+  lastImportAt: string | null;
 }
 
 const monthNames = [
@@ -120,7 +121,11 @@ export default function Dashboard() {
         </ul>
       </section>
 
-      <p className="text-xs text-slate-400">Laatste import: nog geen CSV-import uitgevoerd.</p>
+      <p className="text-xs text-slate-400">
+        {data.lastImportAt
+          ? `Laatste import: ${new Date(data.lastImportAt.replace(" ", "T") + "Z").toLocaleDateString("nl-NL")}`
+          : "Laatste import: nog geen CSV-import uitgevoerd."}
+      </p>
     </div>
   );
 }
