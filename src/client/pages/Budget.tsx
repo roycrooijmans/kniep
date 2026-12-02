@@ -21,6 +21,11 @@ interface Category {
   name: string;
 }
 
+interface CategoryAverage {
+  categoryId: number;
+  avgCents: number;
+}
+
 interface PlannedItem {
   id: number;
   description: string;
@@ -140,6 +145,21 @@ export default function Budget() {
     loadMonth();
   }
 
+  async function handleSuggestFromHistory() {
+    const { averages } = await apiFetch<{ averages: CategoryAverage[] }>(
+      "/api/insights/history?months=12"
+    );
+    const byCategory = new Map(averages.map((a) => [a.categoryId, a.avgCents]));
+    setTemplateDraft((draft) => {
+      const next = { ...draft };
+      for (const categoryId of Object.keys(next).map(Number)) {
+        const avg = byCategory.get(categoryId);
+        if (avg !== undefined) next[categoryId] = toEuroInput(avg);
+      }
+      return next;
+    });
+  }
+
   async function saveTemplate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setTemplateError(null);
@@ -240,10 +260,21 @@ export default function Budget() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="font-medium">Standaardbudget</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium">Standaardbudget</h2>
+          <button
+            type="button"
+            className="text-sm text-emerald-600"
+            onClick={handleSuggestFromHistory}
+          >
+            Vul in met gemiddelde besteding
+          </button>
+        </div>
         <p className="text-sm text-slate-500">
           Dit is je vaste verdeling. Elke nieuwe maand begint hiermee — je kunt
-          een losse maand altijd nog bijstellen hierboven.
+          een losse maand altijd nog bijstellen hierboven. De knop vult een
+          suggestie in op basis van je besteding in de laatste 12 maanden —
+          je kiest zelf of je dat bedrag ook echt aanhoudt.
         </p>
         <form onSubmit={saveTemplate} className="space-y-2">
           <ul className="space-y-1">
