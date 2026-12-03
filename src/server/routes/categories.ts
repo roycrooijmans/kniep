@@ -39,4 +39,16 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
 
     return reply.send({ id: Number(result.lastInsertRowid), name: body.name });
   });
+
+  app.patch<{ Params: { id: string } }>("/api/categories/:id/archive", async (req, reply) => {
+    const householdId = getHouseholdId(req);
+    const db = getDb();
+
+    const result = db
+      .prepare("UPDATE categories SET archived = 1 WHERE id = ? AND household_id = ?")
+      .run(Number(req.params.id), householdId);
+
+    if (result.changes === 0) return reply.code(404).send({ error: "not_found" });
+    return reply.send({ ok: true });
+  });
 }

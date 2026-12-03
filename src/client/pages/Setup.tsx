@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiFetch } from "../lib/api.js";
+import SetupWizard from "./SetupWizard.js";
 
 interface Props {
   onDone: () => void;
@@ -9,6 +10,8 @@ export default function Setup({ onDone }: Props) {
   const [mode, setMode] = useState<"login" | "register" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [justRegistered, setJustRegistered] = useState(false);
+  const [wizardStarted, setWizardStarted] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -26,6 +29,7 @@ export default function Setup({ onDone }: Props) {
             password: form.get("password"),
           }),
         });
+        setJustRegistered(true);
       } else {
         await apiFetch("/api/auth/login", {
           method: "POST",
@@ -34,13 +38,38 @@ export default function Setup({ onDone }: Props) {
             password: form.get("password"),
           }),
         });
+        onDone();
       }
-      onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Er ging iets mis");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (wizardStarted) {
+    return <SetupWizard onDone={onDone} />;
+  }
+
+  if (justRegistered) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
+        <h1 className="text-xl font-semibold">Huishouden aangemaakt!</h1>
+        <p className="text-center text-slate-500">
+          Wil je de instel-wizard volgen? Die helpt je in een paar stappen op weg met
+          rekeningen, categorieën en budget.
+        </p>
+        <button
+          className="w-full max-w-xs rounded-full bg-emerald-600 px-4 py-3 text-white"
+          onClick={() => setWizardStarted(true)}
+        >
+          Ja, volg de wizard
+        </button>
+        <button className="w-full max-w-xs text-sm text-slate-500" onClick={onDone}>
+          Nee, ik doe het later zelf
+        </button>
+      </div>
+    );
   }
 
   if (!mode) {
