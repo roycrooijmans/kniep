@@ -71,6 +71,9 @@ export default function Transacties() {
   const [importCategoryIds, setImportCategoryIds] = useState<(number | null)[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [importDone, setImportDone] = useState<number | null>(null);
+  const [newCategoryRow, setNewCategoryRow] = useState<number | null>(null);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryError, setNewCategoryError] = useState<string | null>(null);
 
   function loadTransactions() {
     apiFetch<Transaction[]>("/api/transactions").then(setTransactions);
@@ -211,6 +214,33 @@ export default function Transacties() {
       loadTransactions();
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Importeren mislukt");
+    }
+  }
+
+  function openNewCategoryForRow(i: number) {
+    setNewCategoryRow(i);
+    setNewCategoryName("");
+    setNewCategoryError(null);
+  }
+
+  async function handleCreateCategoryForRow(i: number) {
+    setNewCategoryError(null);
+    try {
+      const created = await apiFetch<{ id: number; name: string }>("/api/categories", {
+        method: "POST",
+        body: JSON.stringify({ name: newCategoryName }),
+      });
+      setCategories((prev) =>
+        [...prev, { id: created.id, name: created.name }].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setImportCategoryIds((prev) => {
+        const next = [...prev];
+        next[i] = created.id;
+        return next;
+      });
+      setNewCategoryRow(null);
+    } catch (err) {
+      setNewCategoryError(err instanceof Error ? err.message : "Aanmaken mislukt");
     }
   }
 
@@ -424,16 +454,20 @@ export default function Transacties() {
                           {r.date}
                           {label && <span className="text-amber-700"> · {label}</span>}
                         </div>
-                        {r.type === "expense" && (
+                        {r.type === "expense" && newCategoryRow !== i && (
                           <select
                             value={importCategoryIds[i] ?? ""}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              if (e.target.value === "__new__") {
+                                openNewCategoryForRow(i);
+                                return;
+                              }
                               setImportCategoryIds((prev) => {
                                 const next = [...prev];
                                 next[i] = e.target.value ? Number(e.target.value) : null;
                                 return next;
-                              })
-                            }
+                              });
+                            }}
                             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
                           >
                             <option value="">Geen categorie</option>
@@ -442,7 +476,36 @@ export default function Transacties() {
                                 {c.name}
                               </option>
                             ))}
+                            <option value="__new__">+ Nieuwe categorie...</option>
                           </select>
+                        )}
+                        {r.type === "expense" && newCategoryRow === i && (
+                          <div className="mt-1 flex items-center gap-1">
+                            <input
+                              autoFocus
+                              value={newCategoryName}
+                              onChange={(e) => setNewCategoryName(e.target.value)}
+                              placeholder="Naam nieuwe categorie"
+                              className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                            />
+                            <button
+                              type="button"
+                              className="shrink-0 text-xs text-emerald-600"
+                              onClick={() => handleCreateCategoryForRow(i)}
+                            >
+                              Toevoegen
+                            </button>
+                            <button
+                              type="button"
+                              className="shrink-0 text-xs text-slate-400"
+                              onClick={() => setNewCategoryRow(null)}
+                            >
+                              Annuleren
+                            </button>
+                          </div>
+                        )}
+                        {newCategoryRow === i && newCategoryError && (
+                          <p className="mt-1 text-xs text-red-600">{newCategoryError}</p>
                         )}
                       </div>
                       <div
