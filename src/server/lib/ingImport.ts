@@ -1,4 +1,4 @@
-import { parseCsv } from "./csv.js";
+import { parseCsv, detectDelimiter } from "./csv.js";
 import { parseEuroToCents } from "./money.js";
 
 export interface ParsedIngRow {
@@ -8,10 +8,11 @@ export interface ParsedIngRow {
   type: "income" | "expense";
 }
 
-// ING NL export columns, comma-separated, quoted fields (verified against a
-// real export):
-// "Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","Mutatiesoort","Mededelingen"
-// Datum is YYYYMMDD, Af Bij is "Af" (expense) or "Bij" (income).
+// ING NL export columns, quoted fields, comma- or semicolon-separated
+// (verified against real exports of both kinds -- see detectDelimiter):
+// "Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","Mutatiesoort","Mededelingen"[,"Saldo na mutatie","Tag"]
+// Datum is YYYYMMDD, Af Bij is "Af" (expense) or "Bij" (income). Columns
+// are looked up by name, so extra trailing columns (balance, tag) are fine.
 const REQUIRED_HEADERS = ["Datum", "Naam / Omschrijving", "Af Bij", "Bedrag (EUR)"];
 
 function toIsoDate(ingDate: string): string {
@@ -21,7 +22,7 @@ function toIsoDate(ingDate: string): string {
 }
 
 export function parseIngCsv(text: string): ParsedIngRow[] {
-  const rows = parseCsv(text);
+  const rows = parseCsv(text, detectDelimiter(text));
   if (rows.length === 0) throw new Error("empty_file");
 
   const header = rows[0].map((h) => h.trim());
