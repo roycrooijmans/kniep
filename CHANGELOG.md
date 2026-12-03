@@ -2,6 +2,13 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.5.0
+
+- Instellingen heeft nu een "Gevarenzone" om je huishouden (en alle
+  rekeningen, transacties en budget) volledig te wissen, bijvoorbeeld om een
+  testhuishouden op te ruimen. Dit is single-household, dus daarna begin je
+  weer bij het aanmaakscherm.
+
 ## 0.4.0
 
 - Nieuw huishouden? Je krijgt nu de keuze om een instel-wizard te volgen die

@@ -78,6 +78,42 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true });
   });
 
+  // Wipes every row belonging to the household so a fresh one can be
+  // registered -- this is a single-household app (see register above), so
+  // there is no "which household" to pick: there is only ever one.
+  app.delete("/api/household", async (req, reply) => {
+    const householdId = req.session.get("householdId");
+    if (!householdId) return reply.code(401).send({ error: "not_authenticated" });
+
+    const db = getDb();
+    runInTransaction(() => {
+      db.prepare(
+        "UPDATE transactions SET transfer_pair_id = NULL WHERE household_id = ?"
+      ).run(householdId);
+      db.prepare(
+        "DELETE FROM budget_month_lines WHERE budget_month_id IN (SELECT id FROM budget_months WHERE household_id = ?)"
+      ).run(householdId);
+      db.prepare("DELETE FROM budget_months WHERE household_id = ?").run(householdId);
+      db.prepare(
+        "DELETE FROM budget_template_lines WHERE template_id IN (SELECT id FROM budget_templates WHERE household_id = ?)"
+      ).run(householdId);
+      db.prepare("DELETE FROM budget_templates WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM transactions WHERE household_id = ?").run(householdId);
+      db.prepare(
+        "DELETE FROM import_batches WHERE account_id IN (SELECT id FROM accounts WHERE household_id = ?)"
+      ).run(householdId);
+      db.prepare("DELETE FROM category_rules WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM planned_items WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM categories WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM accounts WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM users WHERE household_id = ?").run(householdId);
+      db.prepare("DELETE FROM households WHERE id = ?").run(householdId);
+    });
+
+    await req.session.destroy();
+    return reply.send({ ok: true });
+  });
+
   app.get("/api/auth/me", async (req, reply) => {
     const userId = req.session.get("userId");
     if (!userId) return reply.code(401).send({ error: "not_authenticated" });

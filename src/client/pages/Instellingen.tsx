@@ -37,6 +37,10 @@ export default function Instellingen() {
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
 
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   function load() {
     apiFetch<Account[]>("/api/accounts").then(setAccounts);
   }
@@ -148,6 +152,26 @@ export default function Instellingen() {
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : "Herstellen is mislukt");
       setRestoring(false);
+    }
+  }
+
+  async function handleDeleteHousehold() {
+    if (
+      !window.confirm(
+        "Dit verwijdert je hele huishouden, inclusief alle rekeningen, transacties en budget. Dit kan niet ongedaan worden gemaakt. Doorgaan?"
+      )
+    ) {
+      return;
+    }
+
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await apiFetch("/api/household", { method: "DELETE" });
+      window.location.reload();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Verwijderen is mislukt");
+      setDeleting(false);
     }
   }
 
@@ -361,6 +385,30 @@ export default function Instellingen() {
       </section>
 
       <p className="text-slate-500">Gebruikers beheer je hier binnenkort.</p>
+
+      <section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3">
+        <h2 className="font-medium text-red-800">Gevarenzone</h2>
+        <p className="text-sm text-red-700">
+          Hiermee verwijder je je huishouden en alle bijbehorende rekeningen,
+          transacties en budget definitief. Handig om een testhuishouden op te
+          ruimen. Maak eerst een backup als je twijfelt.
+        </p>
+        <input
+          value={deleteConfirmText}
+          onChange={(e) => setDeleteConfirmText(e.target.value)}
+          placeholder='Typ "VERWIJDEREN" om te bevestigen'
+          className="w-full rounded-lg border border-red-300 px-3 py-2"
+        />
+        {deleteError && <p className="text-sm text-red-700">{deleteError}</p>}
+        <button
+          type="button"
+          disabled={deleteConfirmText !== "VERWIJDEREN" || deleting}
+          onClick={handleDeleteHousehold}
+          className="w-full rounded-full bg-red-600 px-4 py-2 text-white disabled:opacity-50"
+        >
+          {deleting ? "Verwijderen..." : "Huishouden verwijderen"}
+        </button>
+      </section>
 
       <section className="space-y-1 border-t border-slate-200 pt-4 text-sm text-slate-400">
         <p>kniep. — Grip op de knip.</p>
