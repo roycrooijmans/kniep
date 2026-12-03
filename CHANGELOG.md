@@ -2,6 +2,13 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.6.0
+
+- Instellingen heeft nu echt gebruikersbeheer: voeg een gebruiker toe met
+  een eigen naam, e-mailadres en wachtwoord (bijv. voor je partner), en
+  verwijder een gebruiker weer. Je kunt jezelf of de laatste gebruiker niet
+  verwijderen.
+
 ## 0.5.0
 
 - Instellingen heeft nu een "Gevarenzone" om je huishouden (en alle

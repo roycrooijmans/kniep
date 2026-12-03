@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api.js";
 import { formatCents } from "../lib/money.js";
+import { useAuth } from "../lib/useAuth.js";
 
 interface Account {
   id: number;
@@ -22,7 +23,14 @@ interface Rule {
   category_name: string;
 }
 
+interface HouseholdUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
 export default function Instellingen() {
+  const { user: currentUser } = useAuth();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +49,10 @@ export default function Instellingen() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [users, setUsers] = useState<HouseholdUser[] | null>(null);
+  const [showUserForm, setShowUserForm] = useState(false);
+  const [userError, setUserError] = useState<string | null>(null);
+
   function load() {
     apiFetch<Account[]>("/api/accounts").then(setAccounts);
   }
@@ -49,9 +61,14 @@ export default function Instellingen() {
     apiFetch<Rule[]>("/api/rules").then(setRules);
   }
 
+  function loadUsers() {
+    apiFetch<HouseholdUser[]>("/api/users").then(setUsers);
+  }
+
   useEffect(() => {
     load();
     loadRules();
+    loadUsers();
     apiFetch<Category[]>("/api/categories").then(setCategories);
   }, []);
 
@@ -153,6 +170,32 @@ export default function Instellingen() {
       setRestoreError(err instanceof Error ? err.message : "Herstellen is mislukt");
       setRestoring(false);
     }
+  }
+
+  async function handleAddUser(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setUserError(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await apiFetch("/api/users", {
+        method: "POST",
+        body: JSON.stringify({
+          name: form.get("name"),
+          email: form.get("email"),
+          password: form.get("password"),
+        }),
+      });
+      setShowUserForm(false);
+      loadUsers();
+    } catch (err) {
+      setUserError(err instanceof Error ? err.message : "Toevoegen is mislukt");
+    }
+  }
+
+  async function handleDeleteUser(id: number) {
+    if (!window.confirm("Deze gebruiker verwijderen? Die kan daarna niet meer inloggen.")) return;
+    await apiFetch(`/api/users/${id}`, { method: "DELETE" });
+    loadUsers();
   }
 
   async function handleDeleteHousehold() {
@@ -384,7 +427,75 @@ export default function Instellingen() {
         </div>
       </section>
 
-      <p className="text-slate-500">Gebruikers beheer je hier binnenkort.</p>
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium">Gebruikers</h2>
+          <button
+            className="rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white"
+            onClick={() => setShowUserForm((v) => !v)}
+          >
+            {showUserForm ? "Annuleren" : "Gebruiker toevoegen"}
+          </button>
+        </div>
+        <p className="text-sm text-slate-500">
+          Iedereen in je huishouden logt in met zijn of haar eigen account.
+        </p>
+
+        {showUserForm && (
+          <form onSubmit={handleAddUser} className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+            <input
+              name="name"
+              placeholder="Naam"
+              required
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <input
+              name="email"
+              type="email"
+              placeholder="E-mailadres"
+              required
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <input
+              name="password"
+              type="password"
+              placeholder="Wachtwoord"
+              required
+              minLength={8}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            {userError && <p className="text-sm text-red-600">{userError}</p>}
+            <button type="submit" className="w-full rounded-full bg-emerald-600 px-4 py-2 text-white">
+              Opslaan
+            </button>
+          </form>
+        )}
+
+        {users === null && <p className="text-slate-500">Laden...</p>}
+        <ul className="space-y-1">
+          {users?.map((u) => (
+            <li
+              key={u.id}
+              className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2"
+            >
+              <div>
+                <div className="font-medium">
+                  {u.name}
+                  {u.id === currentUser?.id && (
+                    <span className="ml-1 text-xs text-slate-400">(jij)</span>
+                  )}
+                </div>
+                <div className="text-xs text-slate-500">{u.email}</div>
+              </div>
+              {u.id !== currentUser?.id && users.length > 1 && (
+                <button className="text-xs text-red-600" onClick={() => handleDeleteUser(u.id)}>
+                  Verwijderen
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3">
         <h2 className="font-medium text-red-800">Gevarenzone</h2>
