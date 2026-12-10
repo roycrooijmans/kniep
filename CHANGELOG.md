@@ -2,6 +2,13 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.6.1
+
+- Fix wit scherm bij het openen van kniep. via het Home Assistant-paneel
+  (Ingress). De app gebruikte absolute paden voor zijn eigen bestanden en
+  API-aanroepen, die buiten Ingress naar de root van Home Assistant gingen
+  in plaats van naar de add-on.
+
 ## 0.6.0
 
 - Instellingen heeft nu echt gebruikersbeheer: voeg een gebruiker toe met

@@ -402,13 +402,13 @@ export default function Instellingen() {
         </p>
         <div className="flex flex-col gap-2">
           <a
-            href="/api/backup/download"
+            href="api/backup/download"
             className="rounded-full border border-emerald-600 px-4 py-2 text-center text-sm font-medium text-emerald-700"
           >
             Backup downloaden
           </a>
           <a
-            href="/api/export/transactions.csv"
+            href="api/export/transactions.csv"
             className="rounded-full border border-slate-300 px-4 py-2 text-center text-sm font-medium text-slate-700"
           >
             Transacties exporteren (CSV)
