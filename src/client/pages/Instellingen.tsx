@@ -53,6 +53,13 @@ export default function Instellingen() {
   const [showUserForm, setShowUserForm] = useState(false);
   const [userError, setUserError] = useState<string | null>(null);
 
+  const [showOwnPasswordForm, setShowOwnPasswordForm] = useState(false);
+  const [ownPasswordError, setOwnPasswordError] = useState<string | null>(null);
+  const [ownPasswordDone, setOwnPasswordDone] = useState(false);
+
+  const [resetUserId, setResetUserId] = useState<number | null>(null);
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
+
   function load() {
     apiFetch<Account[]>("/api/accounts").then(setAccounts);
   }
@@ -189,6 +196,44 @@ export default function Instellingen() {
       loadUsers();
     } catch (err) {
       setUserError(err instanceof Error ? err.message : "Toevoegen is mislukt");
+    }
+  }
+
+  async function handleChangeOwnPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setOwnPasswordError(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await apiFetch("/api/users/me/password", {
+        method: "PATCH",
+        body: JSON.stringify({
+          currentPassword: form.get("currentPassword"),
+          newPassword: form.get("newPassword"),
+        }),
+      });
+      setShowOwnPasswordForm(false);
+      setOwnPasswordDone(true);
+      e.currentTarget.reset();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Wijzigen is mislukt";
+      setOwnPasswordError(
+        message === "invalid_current_password" ? "Huidig wachtwoord is onjuist." : message
+      );
+    }
+  }
+
+  async function handleResetUserPassword(e: React.FormEvent<HTMLFormElement>, id: number) {
+    e.preventDefault();
+    setResetPasswordError(null);
+    const form = new FormData(e.currentTarget);
+    try {
+      await apiFetch(`/api/users/${id}/password`, {
+        method: "PATCH",
+        body: JSON.stringify({ newPassword: form.get("newPassword") }),
+      });
+      setResetUserId(null);
+    } catch (err) {
+      setResetPasswordError(err instanceof Error ? err.message : "Resetten is mislukt");
     }
   }
 
@@ -476,25 +521,113 @@ export default function Instellingen() {
           {users?.map((u) => (
             <li
               key={u.id}
-              className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2"
+              className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
             >
-              <div>
-                <div className="font-medium">
-                  {u.name}
-                  {u.id === currentUser?.id && (
-                    <span className="ml-1 text-xs text-slate-400">(jij)</span>
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-medium">
+                    {u.name}
+                    {u.id === currentUser?.id && (
+                      <span className="ml-1 text-xs text-slate-400">(jij)</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500">{u.email}</div>
+                </div>
+                <div className="flex gap-3">
+                  {u.id !== currentUser?.id && (
+                    <button
+                      className="text-xs text-slate-500"
+                      onClick={() => {
+                        setResetUserId(u.id);
+                        setResetPasswordError(null);
+                      }}
+                    >
+                      Wachtwoord resetten
+                    </button>
+                  )}
+                  {u.id !== currentUser?.id && users.length > 1 && (
+                    <button className="text-xs text-red-600" onClick={() => handleDeleteUser(u.id)}>
+                      Verwijderen
+                    </button>
                   )}
                 </div>
-                <div className="text-xs text-slate-500">{u.email}</div>
               </div>
-              {u.id !== currentUser?.id && users.length > 1 && (
-                <button className="text-xs text-red-600" onClick={() => handleDeleteUser(u.id)}>
-                  Verwijderen
-                </button>
+              {resetUserId === u.id && (
+                <form
+                  onSubmit={(e) => handleResetUserPassword(e, u.id)}
+                  className="space-y-2 border-t border-slate-100 pt-2"
+                >
+                  <input
+                    name="newPassword"
+                    type="password"
+                    placeholder="Nieuw wachtwoord"
+                    required
+                    minLength={8}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  {resetPasswordError && (
+                    <p className="text-sm text-red-600">{resetPasswordError}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 rounded-full bg-emerald-600 px-3 py-1.5 text-sm text-white"
+                    >
+                      Opslaan
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full border border-slate-300 px-3 py-1.5 text-sm"
+                      onClick={() => setResetUserId(null)}
+                    >
+                      Annuleren
+                    </button>
+                  </div>
+                </form>
               )}
             </li>
           ))}
         </ul>
+
+        <div className="flex items-center justify-between pt-2">
+          <h3 className="text-sm font-medium text-slate-600">Mijn wachtwoord</h3>
+          <button
+            className="text-xs text-slate-500"
+            onClick={() => {
+              setShowOwnPasswordForm((v) => !v);
+              setOwnPasswordDone(false);
+            }}
+          >
+            {showOwnPasswordForm ? "Annuleren" : "Wijzigen"}
+          </button>
+        </div>
+        {ownPasswordDone && <p className="text-sm text-emerald-700">Wachtwoord gewijzigd.</p>}
+        {showOwnPasswordForm && (
+          <form
+            onSubmit={handleChangeOwnPassword}
+            className="space-y-2 rounded-lg border border-slate-200 bg-white p-3"
+          >
+            <input
+              name="currentPassword"
+              type="password"
+              placeholder="Huidig wachtwoord"
+              required
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            <input
+              name="newPassword"
+              type="password"
+              placeholder="Nieuw wachtwoord"
+              required
+              minLength={8}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+            {ownPasswordError && <p className="text-sm text-red-600">{ownPasswordError}</p>}
+            <button type="submit" className="w-full rounded-full bg-emerald-600 px-4 py-2 text-white">
+              Opslaan
+            </button>
+          </form>
+        )}
       </section>
 
       <section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3">

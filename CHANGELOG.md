@@ -2,6 +2,12 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.7.0
+
+- Je kunt nu je eigen wachtwoord wijzigen, en een andere gebruiker in je
+  huishouden kan een vergeten wachtwoord resetten (bij Instellingen →
+  Gebruikers).
+
 ## 0.6.1
 
 - Fix wit scherm bij het openen van kniep. via het Home Assistant-paneel

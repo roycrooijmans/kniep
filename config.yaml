@@ -3,7 +3,7 @@
 # the image from this folder's own Dockerfile, so there's no published
 # image to depend on.
 name: kniep.
-version: "0.6.1"
+version: "0.7.0"
 slug: kniep
 description: "kniep. — Grip op de knip. Een prutswerk.-project."
 arch:
