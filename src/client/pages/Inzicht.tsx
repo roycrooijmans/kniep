@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api.js";
 import { formatCents } from "../lib/money.js";
+import { BudgetBarChart, RankedBarChart, TrendLineChart } from "../lib/charts.js";
 
 interface Account {
   id: number;
@@ -89,7 +90,6 @@ export default function Inzicht() {
   const visibleCategories = monthInsights?.categories.filter(
     (c) => c.allocated_cents > 0 || c.spent_cents > 0
   );
-  const maxHistoryExpense = history ? Math.max(1, ...history.months.map((m) => m.expensesCents)) : 1;
 
   return (
     <div className="p-4 space-y-6">
@@ -163,67 +163,47 @@ export default function Inzicht() {
               </div>
             </div>
 
-            <ul className="space-y-1">
-              {visibleCategories?.map((c) => {
-                const remaining = c.allocated_cents - c.spent_cents;
-                return (
-                  <li
-                    key={c.category_id}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                  >
-                    <span>{c.category_name}</span>
-                    <span className={remaining < 0 ? "text-red-600" : "text-slate-600"}>
-                      {formatCents(c.spent_cents)} van {formatCents(c.allocated_cents)}
-                    </span>
-                  </li>
-                );
-              })}
-              {visibleCategories?.length === 0 && (
-                <p className="text-sm text-slate-500">Geen uitgaven of budget deze maand.</p>
-              )}
-            </ul>
+            {visibleCategories && visibleCategories.length > 0 ? (
+              <BudgetBarChart
+                items={visibleCategories.map((c) => ({
+                  id: c.category_id,
+                  label: c.category_name,
+                  spentCents: c.spent_cents,
+                  allocatedCents: c.allocated_cents,
+                }))}
+              />
+            ) : (
+              <p className="text-sm text-slate-500">Geen uitgaven of budget deze maand.</p>
+            )}
           </>
         )}
       </section>
 
-      <section className="space-y-2">
-        <h2 className="font-medium">Laatste 12 maanden</h2>
+      <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+        <h2 className="font-medium">Inkomen en uitgaven per maand</h2>
         {history === null && <p className="text-slate-500">Laden...</p>}
         {history && (
-          <ul className="space-y-1">
-            {history.months.map((m) => (
-              <li key={`${m.year}-${m.month}`} className="flex items-center gap-2 text-sm">
-                <span className="w-20 shrink-0 text-slate-500">
-                  {monthNames[m.month - 1].slice(0, 3)} {m.year}
-                </span>
-                <div className="h-3 flex-1 overflow-hidden rounded bg-slate-100">
-                  <div
-                    className="h-full rounded bg-emerald-500"
-                    style={{ width: `${(m.expensesCents / maxHistoryExpense) * 100}%` }}
-                  />
-                </div>
-                <span className="w-20 shrink-0 text-right">{formatCents(m.expensesCents)}</span>
-              </li>
-            ))}
-          </ul>
+          <TrendLineChart
+            points={history.months.map((m) => ({
+              label: `${monthNames[m.month - 1].slice(0, 3)} ${String(m.year).slice(2)}`,
+              incomeCents: m.incomeCents,
+              expensesCents: m.expensesCents,
+            }))}
+          />
         )}
       </section>
 
       {history && history.averages.length > 0 && (
-        <section className="space-y-2">
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
           <h2 className="font-medium">Gemiddelde besteding per categorie</h2>
           <p className="text-sm text-slate-500">Over de laatste 12 maanden, per maand.</p>
-          <ul className="space-y-1">
-            {history.averages.map((a) => (
-              <li
-                key={a.categoryId}
-                className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-              >
-                <span>{a.categoryName}</span>
-                <span className="text-slate-600">{formatCents(a.avgCents)}</span>
-              </li>
-            ))}
-          </ul>
+          <RankedBarChart
+            items={history.averages.map((a) => ({
+              id: a.categoryId,
+              label: a.categoryName,
+              amountCents: a.avgCents,
+            }))}
+          />
         </section>
       )}
     </div>

@@ -2,6 +2,15 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.9.0
+
+- Dashboard toont nu vier duidelijke kerncijfers (totaal inkomsten, reeds
+  uitgegeven, nog te betalen, vrij te besteden) en een visuele
+  voortgangsbalk per potje in plaats van alleen tekst.
+- Inzicht heeft nu echte grafieken: een lijngrafiek van inkomen versus
+  uitgaven over de laatste 12 maanden (met tooltip), en een gerangschikte
+  staafgrafiek voor de gemiddelde besteding per categorie.
+
 ## 0.8.0
 
 - De instel-wizard heeft nu een vierde, overslaanbare stap om meteen je
