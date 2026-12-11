@@ -2,6 +2,12 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.8.0
+
+- De instel-wizard heeft nu een vierde, overslaanbare stap om meteen je
+  vaste lasten (huur, verzekeringen, abonnementen) toe te voegen, zodat je
+  dat niet achteraf apart bij Budget hoeft te doen.
+
 ## 0.7.1
 
 - Budget-pagina: het blok waar je het blijvende budget per potje instelt

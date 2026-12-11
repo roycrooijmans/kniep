@@ -10,7 +10,11 @@ interface Category {
   name: string;
 }
 
-type Step = "accounts" | "categories" | "budgets";
+type Step = "accounts" | "categories" | "budgets" | "lasten";
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 export default function SetupWizard({ onDone }: Props) {
   const [step, setStep] = useState<Step>("accounts");
@@ -30,6 +34,15 @@ export default function SetupWizard({ onDone }: Props) {
   // Stap 3: budget per potje.
   const [budgetAmounts, setBudgetAmounts] = useState<Record<number, string>>({});
   const [budgetError, setBudgetError] = useState<string | null>(null);
+
+  // Stap 4: vaste lasten.
+  const [itemCount, setItemCount] = useState(0);
+  const [itemDescription, setItemDescription] = useState("");
+  const [itemAmount, setItemAmount] = useState("");
+  const [itemCategoryId, setItemCategoryId] = useState("");
+  const [itemRecurrence, setItemRecurrence] = useState<"monthly" | "once">("monthly");
+  const [itemDueDate, setItemDueDate] = useState(todayIso());
+  const [itemError, setItemError] = useState<string | null>(null);
 
   useEffect(() => {
     if (step === "categories") {
@@ -92,9 +105,33 @@ export default function SetupWizard({ onDone }: Props) {
         method: "PUT",
         body: JSON.stringify({ lines }),
       });
-      onDone();
+      setStep("lasten");
     } catch (err) {
       setBudgetError(err instanceof Error ? err.message : "Opslaan is mislukt");
+    }
+  }
+
+  async function handleAddItem() {
+    setItemError(null);
+    try {
+      await apiFetch("/api/planned-items", {
+        method: "POST",
+        body: JSON.stringify({
+          description: itemDescription,
+          amount: itemAmount,
+          categoryId: itemCategoryId ? Number(itemCategoryId) : null,
+          recurrence: itemRecurrence,
+          nextDueDate: itemDueDate,
+        }),
+      });
+      setItemCount((n) => n + 1);
+      setItemDescription("");
+      setItemAmount("");
+      setItemCategoryId("");
+      setItemRecurrence("monthly");
+      setItemDueDate(todayIso());
+    } catch (err) {
+      setItemError(err instanceof Error ? err.message : "Toevoegen is mislukt");
     }
   }
 
@@ -241,16 +278,89 @@ export default function SetupWizard({ onDone }: Props) {
                 onClick={handleFinishBudgets}
                 className="flex-1 rounded-full bg-emerald-600 px-4 py-3 text-white"
               >
-                Klaar
+                Volgende
               </button>
               <button
                 type="button"
-                onClick={onDone}
+                onClick={() => setStep("lasten")}
                 className="flex-1 rounded-full border border-slate-300 px-4 py-3"
               >
                 Overslaan
               </button>
             </div>
+          </>
+        )}
+
+        {step === "lasten" && (
+          <>
+            <p className="text-sm text-slate-500">
+              Vaste lasten zoals huur, verzekeringen of abonnementen. Nog niet
+              betaalde items trekken we straks af van wat je nog kunt besteden.
+            </p>
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+              <input
+                value={itemDescription}
+                onChange={(e) => setItemDescription(e.target.value)}
+                placeholder="Omschrijving (bijv. Hypotheek)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2"
+              />
+              <input
+                value={itemAmount}
+                onChange={(e) => setItemAmount(e.target.value)}
+                placeholder="Bedrag (bijv. 150,00)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2"
+              />
+              <select
+                value={itemCategoryId}
+                onChange={(e) => setItemCategoryId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2"
+              >
+                <option value="">Geen categorie</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={itemRecurrence}
+                onChange={(e) => setItemRecurrence(e.target.value as "monthly" | "once")}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2"
+              >
+                <option value="monthly">Elke maand</option>
+                <option value="once">Eenmalig</option>
+              </select>
+              <label className="block text-sm text-slate-600">
+                Volgende vervaldatum
+                <input
+                  type="date"
+                  value={itemDueDate}
+                  onChange={(e) => setItemDueDate(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </label>
+              {itemError && <p className="text-sm text-red-600">{itemError}</p>}
+              <button
+                type="button"
+                disabled={!itemDescription.trim() || !itemAmount.trim()}
+                onClick={handleAddItem}
+                className="w-full rounded-full bg-emerald-600 px-4 py-2 text-white disabled:opacity-50"
+              >
+                + Vaste last toevoegen
+              </button>
+            </div>
+            {itemCount > 0 && (
+              <p className="text-sm text-slate-500">
+                {itemCount} {itemCount === 1 ? "vaste last" : "vaste lasten"} toegevoegd.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={onDone}
+              className="w-full rounded-full bg-emerald-600 px-4 py-3 text-white"
+            >
+              Klaar
+            </button>
           </>
         )}
       </div>
