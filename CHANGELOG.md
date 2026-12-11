@@ -2,6 +2,12 @@
 
 Home Assistant toont dit bestand bij het updaten van de add-on.
 
+## 0.7.1
+
+- Budget-pagina: het blok waar je het blijvende budget per potje instelt
+  heet nu "Budget per potje instellen" en valt duidelijker op, zodat je het
+  niet verwart met de tijdelijke aanpassing voor deze maand erboven.
+
 ## 0.7.0
 
 - Je kunt nu je eigen wachtwoord wijzigen, en een andere gebruiker in je

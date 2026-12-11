@@ -203,7 +203,9 @@ export default function Budget() {
           Deze maand — {monthNames[month - 1]} {year}
         </h2>
         <p className="text-sm text-slate-500">
-          Wat heb je nog over per potje, deze maand.
+          Wat heb je nog over per potje, deze maand. "Deze maand aanpassen"
+          verandert alleen deze maand — voor een blijvende wijziging, zie
+          "Budget per potje instellen" hieronder.
         </p>
         {monthLines === null && <p className="text-slate-500">Laden...</p>}
         <ul className="space-y-1">
@@ -259,9 +261,9 @@ export default function Budget() {
         </ul>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2 rounded-lg border-2 border-emerald-600 bg-emerald-50 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-medium">Standaardbudget</h2>
+          <h2 className="text-lg font-semibold text-emerald-900">Budget per potje instellen</h2>
           <button
             type="button"
             className="text-sm text-emerald-600"
@@ -270,11 +272,11 @@ export default function Budget() {
             Vul in met gemiddelde besteding
           </button>
         </div>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-emerald-800">
           Dit is je vaste verdeling. Elke nieuwe maand begint hiermee — je kunt
-          een losse maand altijd nog bijstellen hierboven. De knop vult een
-          suggestie in op basis van je besteding in de laatste 12 maanden —
-          je kiest zelf of je dat bedrag ook echt aanhoudt.
+          een losse maand altijd nog bijstellen bij "Deze maand" hierboven. De
+          knop vult een suggestie in op basis van je besteding in de laatste 12
+          maanden — je kiest zelf of je dat bedrag ook echt aanhoudt.
         </p>
         <form onSubmit={saveTemplate} className="space-y-2">
           <ul className="space-y-1">
